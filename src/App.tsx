@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css'
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useMemo, useState } from 'react'
 import marcPortrait from './assets/marc-veens.jpeg'
 
 type Listing = {
@@ -115,61 +115,20 @@ function App() {
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState('Alles')
-  const [listings, setListings] = useState<Listing[]>(demoListings)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isDemo, setIsDemo] = useState(true)
-
-  useEffect(() => {
-    if (!submittedQuery) return
-
-    const controller = new AbortController()
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
-    setIsLoading(true)
-
-    if (!apiBaseUrl && import.meta.env.BASE_URL !== '/') {
-      const normalizedQuery = submittedQuery.toLocaleLowerCase('nl-NL')
-      const filteredDemoListings = demoListings.filter((listing) =>
-        `${listing.title} ${listing.description} ${listing.category}`
-          .toLocaleLowerCase('nl-NL')
-          .includes(normalizedQuery),
-      )
-      setListings(filteredDemoListings.length > 0 ? filteredDemoListings : demoListings)
-      setIsDemo(true)
-      setIsLoading(false)
-      return
-    }
-
-    fetch(`${apiBaseUrl ?? '/api'}/listings?q=${encodeURIComponent(submittedQuery)}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('API unavailable')
-        return response.json()
-      })
-      .then(({ listings: apiListings }: { listings: Listing[] }) => {
-        setListings(apiListings.length > 0 ? apiListings : demoListings)
-        setIsDemo(apiListings.length === 0)
-      })
-      .catch((error) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        const normalizedQuery = submittedQuery.toLocaleLowerCase('nl-NL')
-        const filteredDemoListings = demoListings.filter((listing) =>
-          `${listing.title} ${listing.description} ${listing.category}`
-            .toLocaleLowerCase('nl-NL')
-            .includes(normalizedQuery),
-        )
-        setListings(filteredDemoListings.length > 0 ? filteredDemoListings : demoListings)
-        setIsDemo(true)
-      })
-      .finally(() => setIsLoading(false))
-
-    return () => controller.abort()
-  }, [submittedQuery])
 
   const visibleListings = useMemo(() => {
-    if (activeCategory === 'Alles' || !isDemo) return listings
-    return listings.filter((listing) => listing.category === activeCategory)
-  }, [activeCategory, isDemo, listings])
+    const normalizedQuery = submittedQuery.trim().toLocaleLowerCase('nl-NL')
+
+    return demoListings.filter((listing) => {
+      const matchesQuery = !normalizedQuery || `${listing.title} ${listing.description} ${listing.category}`
+        .toLocaleLowerCase('nl-NL')
+        .includes(normalizedQuery)
+      const matchesCategory = activeCategory === 'Alles'
+        || listing.category === activeCategory
+
+      return matchesQuery && matchesCategory
+    })
+  }, [activeCategory, submittedQuery])
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -273,7 +232,7 @@ function App() {
               <span className={classes.sectionSubline}>Advertenties die Marc voor jou heeft uitgezocht</span>
             </div>
             <span className={classes.count}>
-              {isLoading ? 'Zoeken…' : `${visibleListings.length} vondsten`}
+              {visibleListings.length} vondsten
             </span>
           </div>
 
@@ -292,14 +251,7 @@ function App() {
             ))}
           </div>
 
-          {isDemo && (
-            <div className={classes.demoNotice}>
-              Voorbeeldweergave — voeg een Marktplaats OAuth-token toe om live advertenties
-              te tonen.
-            </div>
-          )}
-
-          <div className={cx(classes.grid, { [classes.gridLoading]: isLoading })}>
+          <div className={classes.grid}>
             {visibleListings.map((listing, index) => (
               <article className={classes.card} key={listing.id}>
                 <a href={listing.url} target="_blank" rel="noreferrer">
@@ -765,16 +717,6 @@ const classes = {
     color: 'var(--mp-link-active)',
     boxShadow: 'inset 0 -2px 0 var(--mp-link)',
   }),
-  demoNotice: css({
-    marginBottom: 22,
-    padding: '12px 15px',
-    border: '1px solid var(--mp-border-soft)',
-    borderLeft: '4px solid var(--mp-brand)',
-    borderRadius: 4,
-    background: '#fdf6f0',
-    color: 'var(--mp-text-secondary)',
-    fontSize: 13,
-  }),
   grid: css({
     display: 'grid',
     gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
@@ -786,10 +728,6 @@ const classes = {
     '@media (max-width: 580px)': {
       gridTemplateColumns: '1fr',
     },
-  }),
-  gridLoading: css({
-    opacity: 0.42,
-    pointerEvents: 'none',
   }),
   card: css({
     overflow: 'hidden',
